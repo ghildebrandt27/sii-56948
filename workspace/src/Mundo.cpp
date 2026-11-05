@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
-
+#include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -121,6 +121,14 @@ void CMundo::OnDraw()
 
 void CMundo::OnTimer(int value)
 {	
+	pdatos->raqueta1 = jugador1;
+	pdatos->esfera = esfera;
+	
+	if (pdatos->accion == 1)
+		OnKeyboardDown('o', 0, 0);
+	else if (pdatos->accion == -1)
+		OnKeyboardDown('l', 0, 0);
+	
 	jugador1.Mueve(0.025f);
 	jugador2.Mueve(0.025f);
 	esfera.Mueve(0.025f);
@@ -167,6 +175,7 @@ void CMundo::OnTimer(int value)
         close(tubo);
         exit(0); 
     }
+    
 
 }
 
@@ -176,10 +185,10 @@ void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 	{
 //	case 'a':jugador1.velocidad.x=-1;break;
 //	case 'd':jugador1.velocidad.x=1;break;
-	case 's':jugador1.velocidad.y=-4;break;
-	case 'w':jugador1.velocidad.y=4;break;
-	case 'l':jugador2.velocidad.y=-4;break;
-	case 'o':jugador2.velocidad.y=4;break;
+	case 'l':jugador1.velocidad.y=-4;break;
+	case 'o':jugador1.velocidad.y=4;break;
+	case 's':jugador2.velocidad.y=-4;break;
+	case 'w':jugador2.velocidad.y=4;break;
 
 	}
 }
@@ -217,4 +226,20 @@ void CMundo::Init()
 	
 	//Tuberia
 	tubo = open("tuberia_tenis", O_WRONLY);
+	
+	//Fichero para el bot
+	int fd = open("/tmp/datosbot", O_RDWR | O_CREAT | O_TRUNC, 0666);
+	if (fd == -1)
+		{ perror("Error al crear el fichero"); exit(1); }
+		
+	ftruncate(fd, sizeof(DatosMemCompartida));
+	char* direccion = (char*)mmap(NULL, sizeof(DatosMemCompartida), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	if (direccion == MAP_FAILED) 
+		{ perror("Error en mmap"); close(fd); exit(1); }
+	
+	close (fd);
+	
+	pdatos = (DatosMemCompartida*)direccion;
+	pdatos->accion = 0;
+	
 }
