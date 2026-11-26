@@ -2,7 +2,7 @@
 //
 //////////////////////////////////////////////////////////////////////
 #include <fstream>
-#include "Mundo.h"
+#include "MundoServidor.h"
 #include "glut.h"
 
 #include <stdlib.h>
@@ -27,7 +27,9 @@ CMundo::CMundo()
 
 CMundo::~CMundo()
 {
-	close(tubo);
+	close(tubo_servidor_cliente);
+	unlink("/tmp/tuberia_servidor_cliente");
+	close(tubo_cliente_servidor);
 }
 
 void CMundo::InitGL()
@@ -121,13 +123,14 @@ void CMundo::OnDraw()
 
 void CMundo::OnTimer(int value)
 {	
-	pdatos->raqueta1 = jugador1;
+	/*pdatos->raqueta1 = jugador1;
 	pdatos->esfera = esfera;
 	
 	if (pdatos->accion == 1)
 		OnKeyboardDown('o', 0, 0);
 	else if (pdatos->accion == -1)
 		OnKeyboardDown('l', 0, 0);
+	*/
 	
 	jugador1.Mueve(0.025f);
 	jugador2.Mueve(0.025f);
@@ -152,7 +155,7 @@ void CMundo::OnTimer(int value)
 		//Enviar datos tuberia
 		char mensaje[100];
 		sprintf(mensaje, "Jugador2 marca 1 punto, lleva un total de %d puntos.\n", puntos2);
-		write(tubo, mensaje, strlen(mensaje) + 1);
+		write(tubo_servidor_cliente, mensaje, strlen(mensaje) + 1);
 	}
 
 	if(fondo_dcho.Rebota(esfera))
@@ -165,17 +168,23 @@ void CMundo::OnTimer(int value)
 		//Enviar datos tuberia
 		char mensaje[100];
 		sprintf(mensaje, "Jugador1 marca 1 punto, lleva un total de %d puntos.\n", puntos1);
-		write(tubo, mensaje, strlen(mensaje) + 1);
+		write(tubo_servidor_cliente, mensaje, strlen(mensaje) + 1);
 	}
 	
 
 	
 	//Parada si se alcanzan los 3 puntos
 	if (puntos1 >= 3 || puntos2 >= 3) {
-        close(tubo);
+        close(tubo_servidor_cliente);
         exit(0); 
     }
     
+    //Escrituraq de datos en la FIFO
+    char cad[200];
+	sprintf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
+        	esfera.centro.x, esfera.centro.y, jugador1.x1, jugador1.y1, jugador1.x2, jugador1.y2,
+        	jugador2.x1, jugador2.y1, jugador2.x2, jugador2.y2, puntos1, puntos2);
+	write(tubo_servidor_cliente, cad, strlen(cad) + 1);
 
 }
 
@@ -191,6 +200,27 @@ void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 	case 'w':jugador2.velocidad.y=4;break;
 
 	}
+}
+
+void* hilo_comandos(void* d)
+{
+      CMundo* p=(CMundo*) d;
+      p->RecibeComandosJugador();
+}
+
+void CMundo::RecibeComandosJugador()
+{
+     while (1) {
+            usleep(10);
+            char cad[100];
+            read(tubo_cliente_servidor, cad, sizeof(cad));
+            unsigned char key;
+            sscanf(cad,"%c",&key);
+            if(key=='s')jugador1.velocidad.y=-4;
+            if(key=='w')jugador1.velocidad.y=4;
+            if(key=='l')jugador2.velocidad.y=-4;
+            if(key=='o')jugador2.velocidad.y=4;
+      }
 }
 
 void CMundo::Init()
@@ -224,11 +254,20 @@ void CMundo::Init()
 	jugador2.x1=6;jugador2.y1=-1;
 	jugador2.x2=6;jugador2.y2=1;
 	
-	//Tuberia
-	tubo = open("tuberia_tenis", O_WRONLY);
+	//Tuberia servidor cliente
+	mkfifo("/tmp/tuberia_servidor_cliente", 0600);
+	tubo_servidor_cliente = open("/tmp/tuberia_servidor_cliente", O_WRONLY);
+	
+	//Tuberia teclas
+	tubo_cliente_servidor = open("/tmp/tuberia_teclas", O_RDONLY);
+	
+	//Creación del hilo
+	pthread_create(&thid1, NULL, hilo_comandos, this);
+	
+	
 	
 	//Fichero para el bot
-	int fd = open("/tmp/datosbot", O_RDWR | O_CREAT | O_TRUNC, 0666);
+	/*int fd = open("/tmp/datosbot", O_RDWR | O_CREAT | O_TRUNC, 0666);
 	if (fd == -1)
 		{ perror("Error al crear el fichero"); exit(1); }
 		
@@ -241,5 +280,5 @@ void CMundo::Init()
 	
 	pdatos = (DatosMemCompartida*)direccion;
 	pdatos->accion = 0;
-	
+	*/
 }
