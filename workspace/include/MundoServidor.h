@@ -39,6 +39,7 @@ public:
 	int puntos1;
 	int puntos2;
 	
+	int tubo_logger;
 	int tubo_servidor_cliente;
 	pthread_t thid1;
 	int tubo_cliente_servidor;

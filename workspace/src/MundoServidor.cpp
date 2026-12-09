@@ -28,6 +28,7 @@ CMundo::CMundo()
 CMundo::~CMundo()
 {
 	close(tubo_servidor_cliente);
+	close(tubo_logger);
 	unlink("/tmp/tuberia_servidor_cliente");
 	close(tubo_cliente_servidor);
 }
@@ -155,7 +156,7 @@ void CMundo::OnTimer(int value)
 		//Enviar datos tuberia
 		char mensaje[100];
 		sprintf(mensaje, "Jugador2 marca 1 punto, lleva un total de %d puntos.\n", puntos2);
-		write(tubo_servidor_cliente, mensaje, strlen(mensaje) + 1);
+		write(tubo_logger, mensaje, strlen(mensaje) + 1);
 	}
 
 	if(fondo_dcho.Rebota(esfera))
@@ -168,7 +169,7 @@ void CMundo::OnTimer(int value)
 		//Enviar datos tuberia
 		char mensaje[100];
 		sprintf(mensaje, "Jugador1 marca 1 punto, lleva un total de %d puntos.\n", puntos1);
-		write(tubo_servidor_cliente, mensaje, strlen(mensaje) + 1);
+		write(tubo_logger, mensaje, strlen(mensaje) + 1);
 	}
 	
 
@@ -190,16 +191,7 @@ void CMundo::OnTimer(int value)
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 {
-	switch(key)
-	{
-//	case 'a':jugador1.velocidad.x=-1;break;
-//	case 'd':jugador1.velocidad.x=1;break;
-	case 'l':jugador1.velocidad.y=-4;break;
-	case 'o':jugador1.velocidad.y=4;break;
-	case 's':jugador2.velocidad.y=-4;break;
-	case 'w':jugador2.velocidad.y=4;break;
 
-	}
 }
 
 void* hilo_comandos(void* d)
@@ -254,6 +246,11 @@ void CMundo::Init()
 	jugador2.x1=6;jugador2.y1=-1;
 	jugador2.x2=6;jugador2.y2=1;
 	
+	//Tuberia logger
+	
+	tubo_logger = open("/tmp/tuberia_logger", O_WRONLY);
+        if (tubo_logger < 0) perror("Servidor: no se puede abrir el FIFO del logger");
+
 	//Tuberia servidor cliente
 	mkfifo("/tmp/tuberia_servidor_cliente", 0600);
 	tubo_servidor_cliente = open("/tmp/tuberia_servidor_cliente", O_WRONLY);

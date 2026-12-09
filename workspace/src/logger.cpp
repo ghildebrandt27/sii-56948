@@ -11,15 +11,15 @@ int main(int argc, char **argv) {
     char buffer[1024];
 
     // borrar FIFO por si existiera previamente
-    unlink("tuberia_tenis");
+    unlink("/tmp/tuberia_logger");
 
     /* crear el FIFO */
-    if (mkfifo("tuberia_tenis", 0666)<0) {
+    if (mkfifo("/tmp/tuberia_logger", 0666)<0) {
         perror("No puede crearse el FIFO");
         return(1);
     }
     /* Abrir el FIFO */
-    if ((fd = open("tuberia_tenis", O_RDONLY)) < 0) {
+    if ((fd = open("/tmp/tuberia_logger", O_RDONLY)) < 0) {
         perror("No puede abrirse el FIFO");
         return(1);
     }
@@ -30,6 +30,6 @@ int main(int argc, char **argv) {
 	fflush(stdout);
     }
     close(fd);
-    unlink("tuberia_tenis");
+    unlink("/tmp/tuberia_logger");
     return(0);
 }

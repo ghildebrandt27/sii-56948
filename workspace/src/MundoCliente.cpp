@@ -123,66 +123,28 @@ void CMundo::OnDraw()
 
 void CMundo::OnTimer(int value)
 {	
-	pdatos->raqueta1 = jugador1;
+
+	// Datos para el bot
+	pdatos->raqueta1 = jugador2;  
 	pdatos->esfera = esfera;
-	
+
+	// Acción del bot -> se envía como tecla al servidor
 	if (pdatos->accion == 1)
 		OnKeyboardDown('o', 0, 0);
 	else if (pdatos->accion == -1)
 		OnKeyboardDown('l', 0, 0);
-	
-	jugador1.Mueve(0.025f);
-	jugador2.Mueve(0.025f);
-	esfera.Mueve(0.025f);
-	int i;
-	for(i=0;i<paredes.size();i++)
-	{
-		paredes[i].Rebota(esfera);
-		paredes[i].Rebota(jugador1);
-		paredes[i].Rebota(jugador2);
+
+	// Recibir el estado desde el servidor
+	char cad[200];
+	int n = read(tubo_servidor_cliente, cad, sizeof(cad));
+	if (n <= 0) {            // el servidor cerró la tubería: fin de partida
+		exit(0);
 	}
-
-	jugador1.Rebota(esfera);
-	jugador2.Rebota(esfera);
-	if(fondo_izq.Rebota(esfera))
-	{
-		esfera.centro.x=0;
-		esfera.centro.y=rand()/(float)RAND_MAX;
-		esfera.velocidad.x=2+2*rand()/(float)RAND_MAX;
-		esfera.velocidad.y=2+2*rand()/(float)RAND_MAX;
-		puntos2++;
-		//Enviar datos tuberia
-		char mensaje[100];
-		sprintf(mensaje, "Jugador2 marca 1 punto, lleva un total de %d puntos.\n", puntos2);
-		write(tubo_servidor_cliente, mensaje, strlen(mensaje) + 1);
-	}
-
-	if(fondo_dcho.Rebota(esfera))
-	{
-		esfera.centro.x=0;
-		esfera.centro.y=rand()/(float)RAND_MAX;
-		esfera.velocidad.x=-2-2*rand()/(float)RAND_MAX;
-		esfera.velocidad.y=-2-2*rand()/(float)RAND_MAX;
-		puntos1++;
-		//Enviar datos tuberia
-		char mensaje[100];
-		sprintf(mensaje, "Jugador1 marca 1 punto, lleva un total de %d puntos.\n", puntos1);
-		write(tubo_servidor_cliente, mensaje, strlen(mensaje) + 1);
-	}
-	
-
-	
-	//Parada si se alcanzan los 3 puntos
-	if (puntos1 >= 3 || puntos2 >= 3) {
-        close(tubo_servidor_cliente);
-        exit(0); 
-    }
-    char cad[200];
-	read(tubo_servidor_cliente, cad, sizeof(cad));
-	sscanf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d", &esfera.centro.x, &esfera.centro.y,
-       &jugador1.x1, &jugador1.y1, &jugador1.x2, &jugador1.y2, &jugador2.x1, &jugador2.y1, 
-       &jugador2.x2, &jugador2.y2, &puntos1, &puntos2);
-
+	sscanf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
+	       &esfera.centro.x, &esfera.centro.y,
+	       &jugador1.x1, &jugador1.y1, &jugador1.x2, &jugador1.y2,
+	       &jugador2.x1, &jugador2.y1, &jugador2.x2, &jugador2.y2,
+	       &puntos1, &puntos2);
 }
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
@@ -235,26 +197,25 @@ void CMundo::Init()
 	jugador2.x1=6;jugador2.y1=-1;
 	jugador2.x2=6;jugador2.y2=1;
 	
-	//Tuberia servidor cliente
-	tubo_servidor_cliente = open("tmp/tuberia_servidor_cliente", O_RDONLY);
-	
-	//Tuberia cliente servidor
-	mkfifo("/tmp/tuberia_teclas", 0600);
-	tubo_cliente_servidor = open("/tmp/tuberia_teclas", O_WRONLY);
-	
-	//Fichero para el bot
+	//Fichero para el bot (primero, antes de cualquier open bloqueante)
 	int fd = open("/tmp/datosbot", O_RDWR | O_CREAT | O_TRUNC, 0666);
 	if (fd == -1)
 		{ perror("Error al crear el fichero"); exit(1); }
-		
+
 	ftruncate(fd, sizeof(DatosMemCompartida));
 	char* direccion = (char*)mmap(NULL, sizeof(DatosMemCompartida), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-	if (direccion == MAP_FAILED) 
+	if (direccion == MAP_FAILED)
 		{ perror("Error en mmap"); close(fd); exit(1); }
-	
-	close (fd);
-	
+
+	close(fd);   // se cierra justo tras el mmap
+
 	pdatos = (DatosMemCompartida*)direccion;
 	pdatos->accion = 0;
-	
+	mkfifo("/tmp/tuberia_teclas", 0600);
+
+	//Tuberia servidor cliente
+	tubo_servidor_cliente = open("/tmp/tuberia_servidor_cliente", O_RDONLY);
+
+	//Tuberia cliente servidor
+	tubo_cliente_servidor = open("/tmp/tuberia_teclas", O_WRONLY);
 }
