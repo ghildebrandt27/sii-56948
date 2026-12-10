@@ -8,6 +8,8 @@
 #include <vector>
 #include "Plano.h"
 #include <pthread.h>
+#include "Socket.h"
+#include <string>
 
 #if _MSC_VER > 1000
 #pragma once
@@ -40,10 +42,18 @@ public:
 	int puntos2;
 	
 	int tubo_logger;
-	int tubo_servidor_cliente;
-	pthread_t thid1;
-	int tubo_cliente_servidor;
-	void RecibeComandosJugador();
+	pthread_t thid_conexiones;
+	
+	//int tubo_servidor_cliente;
+	//int tubo_cliente_servidor;
+	//Socket conexion;
+	//Socket comunicacion;
+	Socket servidor;
+   	std::vector<Socket> conexiones;
+   	std::vector<std::string> nombres;
+   	void GestionaConexiones();
+   	void RecibeComandosJugador(int indice);
+	//void RecibeComandosJugador();
 	
 };
 

@@ -27,10 +27,15 @@ CMundo::CMundo()
 
 CMundo::~CMundo()
 {
-	close(tubo_servidor_cliente);
+	//close(tubo_servidor_cliente);
 	close(tubo_logger);
-	unlink("/tmp/tuberia_servidor_cliente");
-	close(tubo_cliente_servidor);
+	//unlink("/tmp/tuberia_servidor_cliente");
+	//close(tubo_cliente_servidor);
+	//comunicacion.Close();
+	//conexion.Close();
+	for (size_t i = 0; i < conexiones.size(); i++)
+		conexiones[i].Close();
+	servidor.Close();
 }
 
 void CMundo::InitGL()
@@ -172,21 +177,48 @@ void CMundo::OnTimer(int value)
 		write(tubo_logger, mensaje, strlen(mensaje) + 1);
 	}
 	
-
-	
-	//Parada si se alcanzan los 3 puntos
-	if (puntos1 >= 3 || puntos2 >= 3) {
-        close(tubo_servidor_cliente);
-        exit(0); 
-    }
-    
-    //Escrituraq de datos en la FIFO
-    char cad[200];
+	//Escrituraq de datos en la FIFO
+    	char cad[200];
 	sprintf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
         	esfera.centro.x, esfera.centro.y, jugador1.x1, jugador1.y1, jugador1.x2, jugador1.y2,
         	jugador2.x1, jugador2.y1, jugador2.x2, jugador2.y2, puntos1, puntos2);
-	write(tubo_servidor_cliente, cad, strlen(cad) + 1);
+	//write(tubo_servidor_cliente, cad, strlen(cad) + 1);
+	//comunicacion.Send(cad, strlen(cad) + 1);
+	for (size_t i = 0; i < conexiones.size(); i++)
+		conexiones[i].Send(cad, strlen(cad) + 1);
+	
+	//Parada si se alcanzan los 3 puntos
+	/*if (puntos1 >= 15 || puntos2 >= 15) 
+	{
+	char fin [200];
+	sprintf(fin, "%f %f %f %f %f %f %f %f %f %f %d %d",
+		        esfera.centro.x, esfera.centro.y, jugador1.x1, jugador1.y1, jugador1.x2, jugador1.y2,
+		        jugador2.x1, jugador2.y1, jugador2.x2, jugador2.y2, puntos1, puntos2);
+	
+	comunicacion.Send(fin, strlen(fin) + 1);
+	comunicacion.Close();
+	conexion.Close();
+	exit(0);
+        //close(tubo_servidor_cliente);
+        exit(0); 
+    	}*/
+    	
+    	if (puntos1 >= 8 || puntos2 >= 8)
+	{
+		char fin[200];
+		sprintf(fin, "%f %f %f %f %f %f %f %f %f %f %d %d",
+		        esfera.centro.x, esfera.centro.y, jugador1.x1, jugador1.y1, jugador1.x2, jugador1.y2,
+		        jugador2.x1, jugador2.y1, jugador2.x2, jugador2.y2, puntos1, puntos2);
 
+		for (size_t i = 0; i < conexiones.size(); i++) {
+			conexiones[i].Send(fin, strlen(fin) + 1);
+			conexiones[i].Close();
+		}
+		servidor.Close();
+		exit(0);
+	}
+    
+	
 }
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
@@ -194,18 +226,33 @@ void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 
 }
 
-void* hilo_comandos(void* d)
+void* hilo_conexiones(void* d)
 {
-      CMundo* p=(CMundo*) d;
-      p->RecibeComandosJugador();
+	CMundo* p = (CMundo*) d;
+	p->GestionaConexiones();
+	return NULL;
 }
 
-void CMundo::RecibeComandosJugador()
+struct ArgsCliente {
+	CMundo* mundo;
+	int indice;
+};
+
+void* hilo_comandos(void* d)
+{
+	ArgsCliente* a = (ArgsCliente*) d;
+	a->mundo->RecibeComandosJugador(a->indice);
+	delete a;                 // se reserva con new al crear el hilo
+	return NULL;
+}
+
+/*void CMundo::RecibeComandosJugador()
 {
      while (1) {
             usleep(10);
             char cad[100];
-            read(tubo_cliente_servidor, cad, sizeof(cad));
+            //read(tubo_cliente_servidor, cad, sizeof(cad));
+            int n = comunicacion.Receive(cad, sizeof(cad));
             unsigned char key;
             sscanf(cad,"%c",&key);
             if(key=='s')jugador1.velocidad.y=-4;
@@ -213,6 +260,50 @@ void CMundo::RecibeComandosJugador()
             if(key=='l')jugador2.velocidad.y=-4;
             if(key=='o')jugador2.velocidad.y=4;
       }
+}*/
+
+void CMundo::RecibeComandosJugador(int indice)
+{
+	while (1) {
+		char cad[100];
+		int n = conexiones[indice].Receive(cad, sizeof(cad));
+		if (n <= 0) break;
+		unsigned char key;
+		sscanf(cad, "%c", &key);
+
+		if (indice == 0) {
+			if (key == 'w') jugador1.velocidad.y =  4;
+			if (key == 's') jugador1.velocidad.y = -4;
+		} else if (indice == 1) {
+			if (key == 'w') jugador2.velocidad.y =  4;
+			if (key == 's') jugador2.velocidad.y = -4;
+		}
+	}
+}
+
+
+void CMundo::GestionaConexiones()
+{
+	while (1) {
+		Socket s = servidor.Accept(); 
+		
+		char nombre[100];
+		if (s.Receive(nombre, sizeof(nombre)) <= 0)
+			continue;
+		printf("Cliente conectado: %s\n", nombre);
+
+		conexiones.push_back(s);
+		nombres.push_back(nombre);
+		int indice = conexiones.size() - 1;
+
+		ArgsCliente* a = new ArgsCliente;
+		a->mundo = this;
+		a->indice = indice;
+
+		pthread_t th;
+		pthread_create(&th, NULL, hilo_comandos, a);
+		pthread_detach(th);
+	}
 }
 
 void CMundo::Init()
@@ -250,16 +341,30 @@ void CMundo::Init()
 	
 	tubo_logger = open("/tmp/tuberia_logger", O_WRONLY);
         if (tubo_logger < 0) perror("Servidor: no se puede abrir el FIFO del logger");
+        
+        //Sockets
+        char ip[]= "127.0.0.1";
+        int puerto = 3500;
+        
+        if (servidor.InitServer(ip, puerto) < 0) {
+		printf("Servidor: no se pudo iniciar el socket de conexion\n");
+		exit(1);
+	}
+	
+	//comunicacion = conexion.Accept();
+	//char nombre[100];
+	//if (comunicacion.Receive(nombre, sizeof(nombre)) > 0)
+	//	printf("Cliente conectado: %s\n", nombre);
 
 	//Tuberia servidor cliente
-	mkfifo("/tmp/tuberia_servidor_cliente", 0600);
-	tubo_servidor_cliente = open("/tmp/tuberia_servidor_cliente", O_WRONLY);
+	//mkfifo("/tmp/tuberia_servidor_cliente", 0600);
+	//tubo_servidor_cliente = open("/tmp/tuberia_servidor_cliente", O_WRONLY);
 	
 	//Tuberia teclas
-	tubo_cliente_servidor = open("/tmp/tuberia_teclas", O_RDONLY);
+	//tubo_cliente_servidor = open("/tmp/tuberia_teclas", O_RDONLY);
 	
 	//Creación del hilo
-	pthread_create(&thid1, NULL, hilo_comandos, this);
+	pthread_create(&thid_conexiones, NULL, hilo_comandos, this);
 	
 	
 	

@@ -27,9 +27,10 @@ CMundo::CMundo()
 
 CMundo::~CMundo()
 {
-	close(tubo_servidor_cliente);
-	close(tubo_cliente_servidor);
-	unlink("/tmp/tuberia_teclas");
+	//close(tubo_servidor_cliente);
+	//close(tubo_cliente_servidor);
+	//unlink("/tmp/tuberia_teclas");
+	comunicacion.Close();
 }
 
 void CMundo::InitGL()
@@ -136,8 +137,9 @@ void CMundo::OnTimer(int value)
 
 	// Recibir el estado desde el servidor
 	char cad[200];
-	int n = read(tubo_servidor_cliente, cad, sizeof(cad));
-	if (n <= 0) {            // el servidor cerró la tubería: fin de partida
+	//int n = read(tubo_servidor_cliente, cad, sizeof(cad));
+	int n = comunicacion.Receive(cad, sizeof(cad));
+	if (n <= 0) {
 		exit(0);
 	}
 	sscanf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
@@ -163,7 +165,8 @@ void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 	
 	char cad[100];
     	sprintf(cad, "%c", key);
-    	write(tubo_cliente_servidor, cad, strlen(cad) + 1);
+    	//write(tubo_cliente_servidor, cad, strlen(cad) + 1);
+    	comunicacion.Send(cad, strlen(cad) + 1);
 }
 
 void CMundo::Init()
@@ -207,15 +210,29 @@ void CMundo::Init()
 	if (direccion == MAP_FAILED)
 		{ perror("Error en mmap"); close(fd); exit(1); }
 
-	close(fd);   // se cierra justo tras el mmap
-
+	close(fd);
+	
 	pdatos = (DatosMemCompartida*)direccion;
 	pdatos->accion = 0;
-	mkfifo("/tmp/tuberia_teclas", 0600);
+	
+	char nombre[100];
+	printf("Introduce tu nombre: ");
+	scanf("%99s", nombre);
+	
+	char ip[] = "127.0.0.1";
+	int puerto = 3500;
+	if (comunicacion.Connect(ip, puerto) < 0) {
+		printf("Cliente: no se pudo conectar con el servidor\n");
+		exit(1);
+	}
+	
+	comunicacion.Send(nombre, strlen(nombre) + 1);
+	
+	//mkfifo("/tmp/tuberia_teclas", 0600);
 
 	//Tuberia servidor cliente
-	tubo_servidor_cliente = open("/tmp/tuberia_servidor_cliente", O_RDONLY);
+	//tubo_servidor_cliente = open("/tmp/tuberia_servidor_cliente", O_RDONLY);
 
 	//Tuberia cliente servidor
-	tubo_cliente_servidor = open("/tmp/tuberia_teclas", O_WRONLY);
+	//tubo_cliente_servidor = open("/tmp/tuberia_teclas", O_WRONLY);
 }
